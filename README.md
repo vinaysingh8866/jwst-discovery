@@ -168,9 +168,11 @@ docs/                BUILDING.md, architecture plan, images
 | Fields | 27 (29 registered) |
 | Sources | 690,358 |
 | Unmatched against all reference catalogs | 55,782 |
-| Candidates at z > 6 passing all validation checks | 0 |
+| Candidates at z > 6 | Not established, see the known issue below |
 
 The unmatched fraction tracks reference-catalog coverage: deep fields with public catalogs (JADES, CEERS, NGDEEP) come out near zero, clusters with no published JWST catalog come out at 30 to 50 percent. Use the unmatched fraction as a measure of catalog completeness for a field.
+
+**Known issue: high-redshift results.** The photometry stage replaces fluxes below S/N 2 with NaN, and the characterization stage then treats those bands as having no coverage. A galaxy that is missing in the blue bands therefore loses the signal that marks it as high redshift. In an injection test, 1 of 64 simulated dropouts was flagged with the cut on and 64 of 64 with it off. An earlier version of this README listed 0 candidates at z > 6; that number is not a valid null result. The photometric redshifts in the Zenodo record are affected by the same issue. It is not fixed in the current code.
 
 The validated candidate table and photo-z cross-check are on Zenodo: [10.5281/zenodo.19394042](https://doi.org/10.5281/zenodo.19394042).
 
