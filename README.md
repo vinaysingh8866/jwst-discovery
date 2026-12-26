@@ -172,9 +172,7 @@ docs/                BUILDING.md, architecture plan, images
 
 The unmatched fraction tracks reference-catalog coverage: deep fields with public catalogs (JADES, CEERS, NGDEEP) come out near zero, clusters with no published JWST catalog come out at 30 to 50 percent. Use the unmatched fraction as a measure of catalog completeness for a field.
 
-**High-redshift results.** The catalogs of this run were made with a version that replaced fluxes below S/N 2 with NaN and then treated those bands as having no coverage, so galaxies missing in the blue bands were not selected. An earlier version of this README listed 0 candidates at z > 6; that number is not a valid null result, and the photometric redshifts in the Zenodo record are affected. The current code keeps the measured flux and error of every covered band, and `sidecar/tests/test_dropouts.py` checks that injected dropouts are recovered. The 27 fields have not been rerun with it.
-
-The validated candidate table and photo-z cross-check are on Zenodo: [10.5281/zenodo.19394042](https://doi.org/10.5281/zenodo.19394042).
+**High-redshift results.** The catalogs of this run were made with a version that replaced fluxes below S/N 2 with NaN and then treated those bands as having no coverage, so galaxies missing in the blue bands were not selected. An earlier version of this README listed 0 candidates at z > 6; that number is not a valid null result. The current code keeps the measured flux and error of every covered band, and `sidecar/tests/test_dropouts.py` checks that injected dropouts are recovered. The 27 fields have not been rerun with it.
 
 ---
 
@@ -194,7 +192,7 @@ Issues and PRs welcome. If you run this on a new field, open an issue with the f
 
 ## Citation
 
-If this pipeline is useful in your work, please cite the Zenodo record above and link this repository.
+If this pipeline is useful in your work, please cite and link this repository.
 
 ## License
 
