@@ -311,10 +311,13 @@ class CharacterizeStage(PipelineStage):
                 if not np.isfinite(f_d):
                     # No coverage in drop filter — NOT a dropout, just missing data
                     continue
-                elif f_d <= 0:
-                    # Covered but not detected — true dropout candidate
-                    is_dropout = True
-                elif f_d / f_r < DROPOUT_FLUX_RATIO:
+                # For a non-detection use the 2-sigma limit, so that a shallow drop
+                # band cannot fake a break.
+                fe_d = fluxerr_by_filter.get(drop_filt)
+                f_lim = f_d
+                if fe_d is not None and np.isfinite(fe_d[k]) and fe_d[k] > 0:
+                    f_lim = max(f_d, 2.0 * fe_d[k])
+                if f_lim / f_r < DROPOUT_FLUX_RATIO:
                     is_dropout = True
 
                 if not is_dropout:
@@ -521,9 +524,11 @@ class CharacterizeStage(PipelineStage):
                     if ecol in cat.columns:
                         ex = cat[ecol].to_numpy().astype(np.float64) * 1e6
 
-                    # EAZY sentinel: -99 for missing
-                    fx_clean = np.where(np.isfinite(fx) & (fx > 0), fx, -99.0)
-                    ex_clean = np.where(np.isfinite(ex) & (ex > 0), ex, -99.0)
+                    # EAZY sentinel: -99 for missing. Zero and negative fluxes with a
+                    # valid error are non-detections and must stay in the fit.
+                    ok = np.isfinite(fx) & np.isfinite(ex) & (ex > 0)
+                    fx_clean = np.where(ok, fx, -99.0)
+                    ex_clean = np.where(ok, ex, -99.0)
 
                     flux_col = f"f_{filt}"
                     err_col = f"e_{filt}"

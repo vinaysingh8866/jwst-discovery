@@ -215,9 +215,11 @@ class MeasureStage(PipelineStage):
                         fr["flux"][mask] = deb_flux[mask]
                         # Recompute mag for replaced sources
                         fr["mag"][mask] = -2.5 * np.log10(deb_flux[mask] / 3631.0)
-                        # Clear error estimates for deblended (model-based, no aperture error)
-                        fr["fluxerr"][mask] = np.nan
-                        fr["magerr"][mask] = np.nan
+                        # The model has no error of its own: use the aperture error plus 10%.
+                        # NaN here would make the photo-z fit ignore the band.
+                        err = np.hypot(fr["fluxerr"][mask], 0.1 * deb_flux[mask])
+                        fr["fluxerr"][mask] = err
+                        fr["magerr"][mask] = (2.5 / math.log(10.0)) * err / deb_flux[mask]
                         n_replaced += np.sum(mask)
             if n_replaced > 0:
                 logger.info("Replaced aperture flux with deblend flux for %d source-filter pairs", n_replaced)
@@ -491,32 +493,24 @@ class MeasureStage(PipelineStage):
             flux_jy[no_data] = np.nan
             fluxerr_jy[no_data] = np.nan
 
-            # S/N cut: measurements below S/N=2 are noise, not detections.
-            min_sn = float(self.config.get("min_photometry_sn", 2.0))
-            low_sn = (
-                np.isfinite(flux_jy) & np.isfinite(fluxerr_jy)
-                & (fluxerr_jy > 0)
-                & (flux_jy / fluxerr_jy < min_sn)
-            )
-            flux_jy[low_sn] = np.nan
-            fluxerr_jy[low_sn] = np.nan
-
+            # Keep flux and error for every covered source, including non-detections
+            # and negative fluxes. NaN means "no coverage" and nothing else: a band
+            # where a source is missing is what identifies a Lyman break.
             results[f"flux_{r_label}"] = flux_jy
             results[f"fluxerr_{r_label}"] = fluxerr_jy
 
             # Default aperture: store as primary flux/mag
             if j == default_aper_idx:
-                # Save pre-cut copies for S/N computation (preserves marginal S/N)
-                flux_precut = flux_jy.copy()
-                fluxerr_precut = fluxerr_jy.copy()
-
                 results["flux"] = flux_jy.copy()
                 results["fluxerr"] = fluxerr_jy.copy()
 
                 # AB magnitude — only for significant detections
                 mag = np.full(n_sources, np.nan)
                 magerr = np.full(n_sources, np.nan)
-                pos = np.isfinite(flux_jy) & (flux_jy > 0)
+                min_sn = float(self.config.get("min_photometry_sn", 2.0))
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    low_sn = (fluxerr_jy > 0) & (flux_jy / fluxerr_jy < min_sn)
+                pos = np.isfinite(flux_jy) & (flux_jy > 0) & ~low_sn
                 mag[pos] = -2.5 * np.log10(flux_jy[pos] / 3631.0)
                 # mag error from flux error propagation
                 valid_err = pos & np.isfinite(fluxerr_jy) & (fluxerr_jy > 0)
@@ -526,15 +520,15 @@ class MeasureStage(PipelineStage):
                 results["mag"] = mag
                 results["magerr"] = magerr
 
-                # S/N ratio from pre-cut values (preserves marginal S/N)
+                # S/N ratio, also for non-detections
                 sn = np.full(n_sources, np.nan)
                 sn_valid = (
-                    np.isfinite(flux_precut) & np.isfinite(fluxerr_precut)
-                    & (fluxerr_precut > 0)
+                    np.isfinite(flux_jy) & np.isfinite(fluxerr_jy)
+                    & (fluxerr_jy > 0)
                 )
-                sn[sn_valid] = flux_precut[sn_valid] / fluxerr_precut[sn_valid]
+                sn[sn_valid] = flux_jy[sn_valid] / fluxerr_jy[sn_valid]
                 # Negative flux = noise fluctuation below sky → S/N = 0
-                sn[sn_valid & (flux_precut <= 0)] = 0.0
+                sn[sn_valid & (flux_jy <= 0)] = 0.0
                 results["sn"] = sn
 
         # ----- Kron adaptive aperture photometry -----
