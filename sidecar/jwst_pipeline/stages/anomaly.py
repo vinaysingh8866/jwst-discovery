@@ -17,6 +17,18 @@ from jwst_pipeline.utils.catalog import read_catalog, write_catalog
 logger = logging.getLogger(__name__)
 
 
+def _detected_flux(cat: pl.DataFrame, col: str, min_sn: float = 2.0) -> np.ndarray:
+    """Flux column with non-detections blanked, for ratios and slopes of detected light."""
+    flux = cat[col].to_numpy().astype(np.float64).copy()
+    sn_col = f"sn_{col[5:]}"
+    if sn_col in cat.columns:
+        low = cat[sn_col].to_numpy().astype(np.float64) < min_sn
+        if "is_deblended" in cat.columns:
+            low &= ~cat["is_deblended"].fill_null(False).to_numpy().astype(bool)
+        flux[low] = np.nan
+    return flux
+
+
 class AnomalyStage(PipelineStage):
     name = "anomaly"
 
@@ -77,7 +89,7 @@ class AnomalyStage(PipelineStage):
 
         n_valid_bands = np.zeros(n_sources, dtype=np.int64)
         for fc in flux_cols:
-            arr = cat[fc].to_numpy().astype(np.float64)
+            arr = _detected_flux(cat, fc)
             n_valid_bands += (np.isfinite(arr) & (arr > 0)).astype(np.int64)
 
         cat = cat.with_columns(pl.Series("n_valid_bands", n_valid_bands))
@@ -129,8 +141,8 @@ class AnomalyStage(PipelineStage):
             for f1, f2 in pairs:
                 if f1 in cat.columns and f2 in cat.columns:
                     col_name = f"logratio_{f1[5:]}_{f2[5:]}"
-                    v1 = cat[f1].to_numpy().astype(np.float64)
-                    v2 = cat[f2].to_numpy().astype(np.float64)
+                    v1 = _detected_flux(cat, f1)
+                    v2 = _detected_flux(cat, f2)
                     ratio = np.full(n_sources, np.nan)
                     valid = (v1 > 0) & (v2 > 0) & np.isfinite(v1) & np.isfinite(v2)
                     ratio[valid] = np.log10(v1[valid] / v2[valid])
@@ -148,7 +160,7 @@ class AnomalyStage(PipelineStage):
                 filt = fc[5:]  # strip "flux_"
                 if filt in PIVOT_WAVELENGTH_UM:
                     waves.append(PIVOT_WAVELENGTH_UM[filt])
-                    slope_flux_arrays.append(cat[fc].to_numpy().astype(np.float64))
+                    slope_flux_arrays.append(_detected_flux(cat, fc))
 
             if len(waves) >= 3:
                 log_waves = np.log10(np.array(waves))
@@ -209,7 +221,7 @@ class AnomalyStage(PipelineStage):
             fixed_col = f"flux_{filt}"
             if kron_col in cat.columns and fixed_col in cat.columns:
                 kron_f = cat[kron_col].to_numpy().astype(np.float64)
-                fixed_f = cat[fixed_col].to_numpy().astype(np.float64)
+                fixed_f = _detected_flux(cat, fixed_col)
                 ratio = np.full(n_sources, np.nan)
                 valid = (
                     (kron_f > 0) & (fixed_f > 0)
@@ -741,11 +753,11 @@ class AnomalyStage(PipelineStage):
             pcol = f"flux_psf_{filt}"
             if fcol in cat.columns and pcol in cat.columns:
                 avail.append(filt)
-                flux[filt] = cat[fcol].to_numpy().astype(np.float64)
+                flux[filt] = _detected_flux(cat, fcol)
                 flux_psf[filt] = cat[pcol].to_numpy().astype(np.float64)
             elif fcol in cat.columns:
                 avail.append(filt)
-                flux[filt] = cat[fcol].to_numpy().astype(np.float64)
+                flux[filt] = _detected_flux(cat, fcol)
                 flux_psf[filt] = np.full(n_sources, np.nan)
 
         is_spike = np.zeros(n_sources, dtype=bool)

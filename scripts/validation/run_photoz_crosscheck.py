@@ -178,8 +178,10 @@ def run_eazy_on_batch(source_ids, flux_dict, err_dict, eazy_filters, template_ke
             ex = err_dict[filt].copy()
 
             # EAZY sentinel: -99 for missing
-            fx = np.where(np.isfinite(fx) & (fx > 0), fx, -99.0)
-            ex = np.where(np.isfinite(ex) & (ex > 0), ex, -99.0)
+            # Zero and negative fluxes with a valid error are non-detections: keep them.
+            ok = np.isfinite(fx) & np.isfinite(ex) & (ex > 0)
+            fx = np.where(ok, fx, -99.0)
+            ex = np.where(ok, ex, -99.0)
 
             flux_col = f"f_{filt}"
             err_col = f"e_{filt}"
